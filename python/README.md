@@ -1,33 +1,40 @@
-# CGFD2D-elastic Python 工具集
+# CGFD2D-elastic Python Tools
 
+The MATLAB scripts previously in `mfiles/`, `example/prep_grid/`, and
+`example/prep_medium/` have been migrated to Python (2D version).  The layout
+follows the `2d_grid_generate_python` project: shared modules plus one
+directory per task, with parameters defined at the top of each script so the
+script can be run directly.
 
-## 依赖
+## Dependencies
 
 - Python >= 3.10
-- numpy, netCDF4, matplotlib, scipy（保存 `.mat`）, Pillow（快照 GIF）
+- numpy, netCDF4, matplotlib, scipy (for saving `.mat` files), Pillow (for
+  snapshot GIFs)
 
-## 目录结构
+## Directory Structure
 
-| 目录 | 说明 |
+| Directory | Description |
 |---|---|
-| `common/` | JSON 配置读取（忽略 `#` 注释键）、NetCDF 采集（`gather_coord/media/metric/snap`） |
-| `post/` | 后处理绘图：`draw_grid_coord.py`, `draw_media.py`, `draw_metric.py`, `draw_snap.py`, `draw_seismo_line.py`, `draw_seismo_recv.py` |
-| `saclab/` | SAC 工具：`rsac/wsac/bsac/ch/lh/p1/p2/rqhd/rqbn/marktimes` |
-| `prep_medium/` | 2D 介质文件（C 程序可直接读取）：`media_io.py` 及 `gen_*_lay.py` / `gen_eliso_grid.py` |
-| `tests/` | 单元测试（unittest） |
+| `common/` | JSON config reader (ignores keys starting with `#`), NetCDF gather routines (`gather_coord/media/metric/snap`) |
+| `post/` | Post-processing and plotting: `draw_grid_coord.py`, `draw_media.py`, `draw_metric.py`, `draw_snap.py`, `draw_seismo_line.py`, `draw_seismo_recv.py` |
+| `saclab/` | SAC utilities: `rsac/wsac/bsac/ch/lh/p1/p2/rqhd/rqbn/marktimes` |
+| `prep_medium/` | 2D media files readable by the C solver: `media_io.py` and `gen_*_lay.py` / `gen_eliso_grid.py` |
+| `tests/` | Unit tests (unittest) |
 
-## 使用
+## Usage
 
-所有脚本在文件顶部设置路径/绘图参数后直接运行，例如：
+Set paths and plotting parameters at the top of each script and run it
+directly, for example:
 
 ```bash
 cd python/prep_medium
-MPLBACKEND=Agg python3 gen_eliso_lay.py   # 生成 basin_el_iso.md2lay
+MPLBACKEND=Agg python3 gen_eliso_lay.py   # generate basin_el_iso.md2lay
 cd ../post
-python3 draw_media.py                     # 读取脚本顶部 output_dir 中的 NetCDF 绘图
+python3 draw_media.py                     # plot NetCDF data from output_dir
 ```
 
-生成 `.md2lay` 后，可在仿真 JSON 配置中设置：
+After generating a `.md2lay` file, configure the simulation JSON as follows:
 
 ```json
 "medium": {
@@ -38,14 +45,20 @@ python3 draw_media.py                     # 读取脚本顶部 output_dir 中的
 }
 ```
 
-网格介质同理，使用 `"input_way": "infile_grid"` 和 `.md2grd` 文件。
+Grid media files use `"input_way": "infile_grid"` with `.md2grd` files.
 
-## 网格生成
+## Grid Generation
 
-本仓库不再包含网格生成脚本（原 `example/prep_grid` 已删除）。计算网格需要使用同组织 GitHub 仓库中的 [2d_grid_generate_python](https://github.com/hpc-lee/2d_grid_generate_python) 项目生成：
+Grid generation scripts are no longer included in this repository (the
+original `example/prep_grid` directory has been removed).  Computational
+grids must be generated with the separate
+[2d_grid_generate_python](https://github.com/hpc-lee/2d_grid_generate_python)
+project in the same GitHub organization:
 
-- 支持 elliptic / hyperbolic / parabolic 曲线网格生成及后处理；
-- 将生成的 `coord_px0_pz0.nc` 放入网格目录后，在仿真 JSON 配置中设置：
+- It supports elliptic, hyperbolic, and parabolic curvilinear grid generation
+  and post-processing;
+- Place the generated `coord_px0_pz0.nc` in a grid directory and configure the
+  simulation JSON as:
 
 ```json
 "grid_generation_method" : {
@@ -53,7 +66,7 @@ python3 draw_media.py                     # 读取脚本顶部 output_dir 中的
 }
 ```
 
-- 或者使用程序内置的笛卡尔网格：
+- Alternatively, use the built-in Cartesian grid:
 
 ```json
 "grid_generation_method" : {
@@ -64,32 +77,46 @@ python3 draw_media.py                     # 读取脚本顶部 output_dir 中的
 }
 ```
 
-## 数据格式说明
+## Data Formats
 
-- **NetCDF 输出**（由 C 程序写出）：
-  - `coord_px0_pz0.nc`: `x`, `z`，维度 `(k, i)`，属性 `count_of_physical_points = [ni, nk]`
+- **NetCDF outputs** (written by the C solver):
+  - `coord_px0_pz0.nc`: `x`, `z`, dimensions `(k, i)`, attribute
+    `count_of_physical_points = [ni, nk]`
   - `metric_px0_pz0.nc`: `jac`, `xi_x`, `xi_z`, `zeta_x`, `zeta_z`
-  - `media_px0_pz0.nc`: `rho` 及按介质类型的 `kappa` / `lambda,mu` / `c11,c13,c33,c55` / `c11,c13,c15,c33,c35,c55`
-  - `<snapshot.name>.nc`: 维度 `(time, k, i)`，变量 `time` 及 `Vx,Vz,...`
-  - 绘图函数返回/使用的二维数组形状均为 `(nk, ni)`（按 z 行、x 列存储）
-- **SAC**：小端二进制（70 float32 + 40 int32 + 192 字节字符头 + float32 数据）。
-- **介质文件**（对照 `src/media/media_read_file.cpp`）：
-  - 层状格式 `.md2lay`：`media_type`、界面数 `NI`，每个界面 `npoint` + 每点
-    `xloc elev prop prop_coef prop_pow ...`，物性沿深度按
-    `value = base + coef * (elev_if - z)**pow` 变化；界面按从浅到深排列。
-  - 网格格式 `.md2grd`：`media_type`、层数 `NL`、每层垂向网格点数 `NGz[]`、
-    `NX MINX DX`，随后逐层逐个网格面 × x 输出 `elev prop ...`。
-  - 2D 读取器对 `elastic_vti_thomsen` 不读取 `gamma`，对
-    `elastic_tti_thomsen` 不读取 `gamma`/`azimuth`，对 `elastic_aniso_cij`
-    仅读取 `rho,c11,c13,c15,c33,c35,c55`，Python 生成脚本按此输出。
+  - `media_px0_pz0.nc`: `rho` plus, depending on media type, `kappa` /
+    `lambda,mu` / `c11,c13,c33,c55` / `c11,c13,c15,c33,c35,c55`
+  - `<snapshot.name>.nc`: dimensions `(time, k, i)`, variable `time` plus
+    `Vx,Vz,...`
+  - All 2D arrays returned by the gather/plotting routines have shape
+    `(nk, ni)` (z rows, x columns)
+- **SAC**: little-endian binary (70 float32 + 40 int32 + 192-byte character
+  header + float32 data).
+- **Media files** (matching `src/media/media_read_file.cpp`):
+  - Layer format `.md2lay`: `media_type`, number of interfaces `NI`, then for
+    each interface `npoint` and per point
+    `xloc elev prop prop_coef prop_pow ...`; properties vary with depth as
+    `value = base + coef * (elev_if - z)**pow`, with interfaces ordered from
+    shallow to deep.
+  - Grid format `.md2grd`: `media_type`, number of layers `NL`, vertical grid
+    point count per layer `NGz[]`, `NX MINX DX`, followed by `elev prop ...`
+    for each grid surface and x position.
+  - The 2D reader does not read `gamma` for `elastic_vti_thomsen`, does not
+    read `gamma`/`azimuth` for `elastic_tti_thomsen`, and reads only
+    `rho,c11,c13,c15,c33,c35,c55` for `elastic_aniso_cij`; the Python
+    generators follow these formats.
 
-## 迁移说明
+## Migration Notes
 
-- `example/prep_medium` 中的示例模型保留为 2D 版本：原 3D 模型沿 x-z 平面取切片，盆地模型取穿过盆地中心的 y 切片，`gen_eliso_grid` 取 y=0 切片；输出文件扩展名为 `.md2lay` / `.md2grd`。
-- `gen_1cmp_lay.py` 输出 `can4_rho.md2lay`、`can4_vp.md2lay`、`can4_vs.md2lay`（`media_type = one_component`）。
-- `saclab/marktimes.py` 依赖外部 TTBox 数据/函数，仓库中不存在，调用时会给出明确错误提示。
+- The example models from `example/prep_medium` are retained as 2D versions:
+  the original 3D models are sliced on the x-z plane (basin models use the y
+  slice through the basin center, `gen_eliso_grid` uses y=0).  Output file
+  extensions are `.md2lay` / `.md2grd`.
+- `gen_1cmp_lay.py` writes `can4_rho.md2lay`, `can4_vp.md2lay`, and
+  `can4_vs.md2lay` (`media_type = one_component`).
+- `saclab/marktimes.py` depends on external TTBox data/functions that are not
+  included in this repository and reports a clear error when called.
 
-## 测试
+## Tests
 
 ```bash
 cd python
