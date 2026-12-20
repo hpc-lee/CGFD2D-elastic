@@ -1,0 +1,63 @@
+import os
+import sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+
+project_root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(project_root))
+
+from common.netcdf_io import gather_coord
+
+# -------------------------- parameters input -------------------------- %
+# file and path name
+parfnm = '../project/test.json'
+output_dir = '../project/output'
+
+# which grid profile to plot
+subs = [1, 1]     # start from index '1'
+subc = [-1, -1]   # '-1' to plot all points in this dimension
+subt = [8, 8]
+
+# figure control parameters
+flag_km = 0
+flag_emlast = 1
+flag_print = 0
+flag_title = 0
+
+
+def main():
+    # -- load coord
+    x, z = gather_coord(output_dir, subs, subc, subt)
+
+    # - set coord unit
+    if flag_km:
+        x = x / 1e3
+        z = z / 1e3
+        str_unit = 'km'
+    else:
+        str_unit = 'm'
+
+    # -- set figure
+    fig, ax = plt.subplots()
+    fig.patch.set_facecolor('white')
+
+    ax.plot(x, z, 'r-')
+    ax.plot(x.T, z.T, 'r-')
+
+    ax.set_xlabel(f'X axis ({str_unit})', fontsize=10)
+    ax.set_ylabel(f'Z axis ({str_unit})', fontsize=10)
+    ax.set_aspect('equal', adjustable='box')
+    ax.autoscale(enable=True, tight=True)
+
+    if flag_title:
+        ax.set_title('XOZ-Grid')
+
+    if flag_print:
+        plt.savefig('grid_model4.png', dpi=300, bbox_inches='tight',
+                    facecolor='white')
+    plt.show()
+
+
+if __name__ == '__main__':
+    main()
